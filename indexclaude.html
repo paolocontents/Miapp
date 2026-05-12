@@ -14,6 +14,8 @@
     <link rel="apple-touch-icon" href="icon-192.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
     
     <style>
         body { 
@@ -76,6 +78,50 @@
             margin-bottom: 4px;
         }
 
+        /* Secciones Colapsables */
+        .collapsible-section { position: relative; }
+        .collapsible-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            user-select: none;
+            background: transparent;
+            border: none;
+            padding: 0;
+            width: 100%;
+            text-align: left;
+            font-family: inherit;
+        }
+        .collapse-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            font-size: 12px;
+            font-weight: 900;
+            transition: transform 0.3s ease;
+        }
+        .collapse-toggle.collapsed { transform: rotate(-90deg); }
+        .collapsible-content {
+            max-height: 2000px;
+            overflow: hidden;
+            transition: max-height 0.3s ease, opacity 0.3s ease;
+            opacity: 1;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .section-summary {
+            font-size: 13px;
+            font-weight: 700;
+            color: #64748b;
+            margin-left: auto;
+        }
+
         /* Toast notificación */
         #saveToast {
             position: fixed;
@@ -126,6 +172,10 @@
                         <div>💾 AUTO</div>
                         <div id="saveTime" class="text-emerald-400/40"></div>
                     </div>
+                    <!-- Botón Exportar PDF -->
+                    <button onclick="generatePDF()" class="bg-emerald-500/20 text-emerald-400 p-2.5 rounded-xl border border-emerald-500/30 active:scale-90 transition-all" title="Exportar PDF">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2m0 0v-8m0 8H3m6 0h12"/></svg>
+                    </button>
                     <!-- Botón Acceso Directo -->
                     <button onclick="showAppModal()" class="bg-emerald-500/20 text-emerald-400 p-2.5 rounded-xl border border-emerald-500/30 active:scale-90 transition-all" title="Abrir como app">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -218,7 +268,16 @@
                 </div>
 
                 <!-- Sección Deuda Histórica Consolidada -->
-                <div class="p-4 bg-amber-50 rounded-2xl border border-amber-100 space-y-3">
+                <div class="collapsible-section bg-amber-50 rounded-2xl border border-amber-100 overflow-hidden">
+                    <button class="collapsible-header p-4 w-full" onclick="toggleDebtSection()">
+                        <div class="flex items-center gap-2">
+                            <span class="collapse-toggle" id="debtToggle">▼</span>
+                            <span class="w-2 h-2 bg-amber-500 rounded-full"></span>
+                            <span class="text-[10px] font-black text-amber-700 uppercase">Deuda Histórica Consolidada</span>
+                        </div>
+                        <span class="section-summary" id="debtSummaryLabel">0 deudas</span>
+                    </button>
+                    <div class="collapsible-content p-4 space-y-3" id="debtContent">
                     <p class="text-[10px] font-black text-amber-700 uppercase flex items-center gap-2">
                         <span class="w-2 h-2 bg-amber-500 rounded-full"></span> Deuda Histórica Consolidada
                     </p>
@@ -259,10 +318,20 @@
                             </div>
                         </div>
                     </div>
+                    </div>
                 </div>
 
                 <!-- Abonos -->
-                <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 space-y-3">
+                <div class="collapsible-section bg-blue-50 rounded-2xl border border-blue-100 overflow-hidden">
+                    <button class="collapsible-header p-4 w-full" onclick="toggleAbonosSection()">
+                        <div class="flex items-center gap-2">
+                            <span class="collapse-toggle" id="abonosToggle">▼</span>
+                            <span class="w-2 h-2 bg-blue-500 rounded-full"></span>
+                            <span class="text-[10px] font-black text-blue-700 uppercase">Abonos Realizados</span>
+                        </div>
+                        <span class="section-summary" id="abonosSummaryLabel">0 abonos</span>
+                    </button>
+                    <div class="collapsible-content p-4 space-y-3" id="abonosContent">
                     <p class="text-[10px] font-black text-blue-700 uppercase flex items-center gap-2">
                         <span class="w-2 h-2 bg-blue-500 rounded-full"></span> Abonos Realizados
                     </p>
@@ -274,6 +343,7 @@
                         Registrar Abono
                     </button>
                     <div id="abonosListContainer" class="space-y-1 max-h-32 overflow-y-auto no-scrollbar"></div>
+                    </div>
                 </div>
 
                 <!-- Recargo -->
@@ -475,6 +545,8 @@
         let historicalDebts = [];
         let abonos = [];
         let SUELDO_MINIMO = 510636;
+        let debtSectionCollapsed = true;
+        let abonosSectionCollapsed = true;
 
         // =============================================
         //  PERSISTENCIA CON localStorage
@@ -499,6 +571,8 @@
                         endIndex,
                         historicalDebts,
                         abonos,
+                        debtSectionCollapsed,
+                        abonosSectionCollapsed,
                         savedAt: new Date().toISOString()
                     };
                     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -528,9 +602,12 @@
                 endIndex = s.endIndex ?? -1;
                 historicalDebts = s.historicalDebts || [];
                 abonos = s.abonos || [];
+                debtSectionCollapsed = s.debtSectionCollapsed !== undefined ? s.debtSectionCollapsed : true;
+                abonosSectionCollapsed = s.abonosSectionCollapsed !== undefined ? s.abonosSectionCollapsed : true;
 
                 renderHistoricalList();
                 renderAbonosList();
+                applyCollapsibleStates();
                 handleCalculationModeChange();
                 updateSaveIndicator(s.savedAt);
 
@@ -635,6 +712,60 @@
         }
 
         // =============================================
+        //  SECCIONES COLAPSABLES
+        // =============================================
+        function toggleDebtSection() {
+            debtSectionCollapsed = !debtSectionCollapsed;
+            applyCollapsibleStates();
+            saveSession();
+        }
+
+        function toggleAbonosSection() {
+            abonosSectionCollapsed = !abonosSectionCollapsed;
+            applyCollapsibleStates();
+            saveSession();
+        }
+
+        function applyCollapsibleStates() {
+            const debtToggle = document.getElementById('debtToggle');
+            const debtContent = document.getElementById('debtContent');
+            const abonosToggle = document.getElementById('abonosToggle');
+            const abonosContent = document.getElementById('abonosContent');
+
+            if (debtSectionCollapsed) {
+                debtToggle.classList.add('collapsed');
+                debtContent.classList.add('collapsed');
+            } else {
+                debtToggle.classList.remove('collapsed');
+                debtContent.classList.remove('collapsed');
+            }
+
+            if (abonosSectionCollapsed) {
+                abonosToggle.classList.add('collapsed');
+                abonosContent.classList.add('collapsed');
+            } else {
+                abonosToggle.classList.remove('collapsed');
+                abonosContent.classList.remove('collapsed');
+            }
+        }
+
+        function updateCollapsibleSummaries() {
+            // Actualizar resumen de deudas
+            const totalDeudas = historicalDebts.length;
+            const totalUtmDeudas = historicalDebts.reduce((sum, d) => sum + d.utm, 0);
+            document.getElementById('debtSummaryLabel').innerText = totalDeudas > 0 ? 
+                `${totalDeudas} ${totalDeudas === 1 ? 'deuda' : 'deudas'} • ${totalUtmDeudas.toFixed(2)} UTM` : 
+                '0 deudas';
+
+            // Actualizar resumen de abonos
+            const totalAbonos = abonos.length;
+            const totalPesosAbonos = abonos.reduce((sum, a) => sum + a.amount, 0);
+            document.getElementById('abonosSummaryLabel').innerText = totalAbonos > 0 ? 
+                `${totalAbonos} ${totalAbonos === 1 ? 'abono' : 'abonos'} • ${format(totalPesosAbonos)}` : 
+                '0 abonos';
+        }
+
+        // =============================================
         //  LÓGICA DE INTERFAZ
         // =============================================
         function handleCalculationModeChange() {
@@ -694,6 +825,7 @@
                 `;
                 container.appendChild(div);
             });
+            updateCollapsibleSummaries();
         }
 
         // =============================================
@@ -732,6 +864,7 @@
                 `;
                 container.appendChild(div);
             });
+            updateCollapsibleSummaries();
         }
 
         // =============================================
@@ -1005,6 +1138,275 @@
         }
 
         // =============================================
+        //  GENERACIÓN DE PDF
+        // =============================================
+        function generatePDF() {
+            if (lastCalculationData.length === 0) {
+                alert('Por favor completa los cálculos antes de exportar.');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const pageWidth = doc.internal.pageSize.getWidth();
+            let yPosition = 15;
+            const margin = 10;
+            const contentWidth = pageWidth - 2 * margin;
+
+            // Colores
+            const headerColor = [15, 23, 42];
+            const accentColor = [16, 185, 129];
+            const dateNow = new Date().toLocaleDateString('es-CL');
+            const utmHoy = utmData[utmData.length - 1]?.v || 1;
+            const mode = document.getElementById('calculationMode').value;
+            const { cuotaMensualUTM, cuotaMensualCLP } = getMonthlyValues();
+
+            // ENCABEZADO
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(16);
+            doc.text('PENSIÓN UTM - LIQUIDACIÓN PRO', margin, yPosition);
+            yPosition += 8;
+
+            doc.setTextColor(...accentColor);
+            doc.setFontSize(10);
+            doc.text('Cálculo de Intereses y Liquidación de Pensiones', margin, yPosition);
+            yPosition += 6;
+
+            doc.setTextColor(100, 100, 100);
+            doc.setFontSize(8);
+            doc.text(`Fecha de emisión: ${dateNow}`, margin, yPosition);
+            yPosition += 12;
+
+            // INFORMACIÓN GENERAL
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(11);
+            doc.text('INFORMACIÓN GENERAL DE LA LIQUIDACIÓN', margin, yPosition);
+            yPosition += 8;
+
+            doc.setTextColor(50, 50, 50);
+            doc.setFontSize(9);
+            const generalInfo = [
+                `Período calculado: ${startIndex >= 0 ? utmData[startIndex].m + ' ' + utmData[startIndex].y : 'N/A'} - ${endIndex >= 0 ? utmData[endIndex].m + ' ' + utmData[endIndex].y : 'N/A'}`,
+                `Modo de cálculo: ${mode === 'utm' ? 'UTM' : mode === 'clp' ? 'CLP' : mode === 'salary_percent' ? 'Porcentaje de Sueldo' : 'Porcentaje de Sueldo Mínimo'}`,
+                `Cuota mensual: ${cuotaMensualUTM.toFixed(2)} UTM (${format(cuotaMensualCLP)})`,
+                `Recargo 50% Ley 14.908: ${document.getElementById('recargoLey').checked ? 'Sí' : 'No'}`,
+                `Interés compuesto: ${document.getElementById('interesCompuesto')?.checked ? 'Sí' : 'No'}`,
+                `Día de vencimiento: ${document.getElementById('diaVencimiento').value}`
+            ];
+
+            generalInfo.forEach(info => {
+                doc.text(info, margin + 2, yPosition);
+                yPosition += 5;
+            });
+            yPosition += 5;
+
+            // TABLA MENSUAL CON UTM
+            if (lastCalculationData.filter(d => !d.isDebt).length > 0) {
+                doc.setTextColor(*headerColor);
+                doc.setFontSize(11);
+                doc.text('DETALLE DE PENSIONES MENSUALES', margin, yPosition);
+                yPosition += 7;
+
+                const tableData = lastCalculationData
+                    .filter(d => !d.isDebt)
+                    .map(d => [
+                        d.periodo,
+                        format(d.utmVal),
+                        format(d.cap),
+                        `${d.tasa.toFixed(2)}%`,
+                        `${d.mora} días`,
+                        format(d.inte),
+                        format(d.sub)
+                    ]);
+
+                doc.autoTable({
+                    head: [['Período', 'UTM Aplicada', 'Capital', 'Tasa', 'Días Mora', 'Interés', 'Subtotal']],
+                    body: tableData,
+                    startY: yPosition,
+                    margin: { left: margin, right: margin },
+                    styles: { fontSize: 8, cellPadding: 3 },
+                    headStyles: { fillColor: accentColor, textColor: 255, fontStyle: 'bold' },
+                    bodyStyles: { textColor: 50 },
+                    alternateRowStyles: { fillColor: [240, 240, 240] }
+                });
+                yPosition = doc.lastAutoTable.finalY + 8;
+            }
+
+            // DEUDA HISTÓRICA
+            if (historicalDebts.length > 0) {
+                if (yPosition > pageHeight - 40) {
+                    doc.addPage();
+                    yPosition = 15;
+                }
+
+                doc.setTextColor(...headerColor);
+                doc.setFontSize(11);
+                doc.text('DEUDA HISTÓRICA CONSOLIDADA', margin, yPosition);
+                yPosition += 7;
+
+                const debtData = historicalDebts.map(d => [
+                    `${d.totalMonths} meses`,
+                    `${d.utm} UTM`,
+                    format(d.utm * utmHoy),
+                    format((d.utm * utmHoy * d.totalMonths))
+                ]);
+
+                doc.autoTable({
+                    head: [['Período', 'Cuota UTM', 'Cuota CLP', 'Total']],
+                    body: debtData,
+                    startY: yPosition,
+                    margin: { left: margin, right: margin },
+                    styles: { fontSize: 8, cellPadding: 3 },
+                    headStyles: { fillColor: [217, 119, 6], textColor: 255, fontStyle: 'bold' },
+                    bodyStyles: { textColor: 50 }
+                });
+                yPosition = doc.lastAutoTable.finalY + 8;
+            }
+
+            // ABONOS
+            if (abonos.length > 0) {
+                if (yPosition > pageHeight - 40) {
+                    doc.addPage();
+                    yPosition = 15;
+                }
+
+                doc.setTextColor(...headerColor);
+                doc.setFontSize(11);
+                doc.text('ABONOS REALIZADOS', margin, yPosition);
+                yPosition += 7;
+
+                const abonoData = abonos.map(a => [a.date, format(a.amount)]);
+
+                doc.autoTable({
+                    head: [['Fecha', 'Monto']],
+                    body: abonoData,
+                    startY: yPosition,
+                    margin: { left: margin, right: margin },
+                    styles: { fontSize: 8, cellPadding: 3 },
+                    headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: 'bold' },
+                    bodyStyles: { textColor: 50 }
+                });
+                yPosition = doc.lastAutoTable.finalY + 8;
+            }
+
+            // TASAS DE INTERÉS HISTÓRICAS
+            if (yPosition > pageHeight - 50) {
+                doc.addPage();
+                yPosition = 15;
+            }
+
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(11);
+            doc.text('TASAS DE INTERÉS CORRIENTE MENSUAL', margin, yPosition);
+            yPosition += 7;
+
+            const years = Object.keys(TASAS_MENSUALES).map(Number).sort((a, b) => a - b);
+            const tasaData = years.map(y => [y.toString(), `${TASAS_MENSUALES[y].toFixed(2)}%`]);
+
+            doc.autoTable({
+                head: [['Año', 'Tasa % Mensual']],
+                body: tasaData,
+                startY: yPosition,
+                margin: { left: margin, right: margin },
+                styles: { fontSize: 8, cellPadding: 2.5 },
+                headStyles: { fillColor: accentColor, textColor: 255, fontStyle: 'bold' },
+                bodyStyles: { textColor: 50 },
+                columnStyles: { 0: { halign: 'center' }, 1: { halign: 'right' } }
+            });
+            yPosition = doc.lastAutoTable.finalY + 10;
+
+            // RESUMEN TOTAL
+            if (yPosition > pageHeight - 50) {
+                doc.addPage();
+                yPosition = 15;
+            }
+
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(11);
+            doc.text('RESUMEN FINAL', margin, yPosition);
+            yPosition += 8;
+
+            const totalCap = lastCalculationData.reduce((sum, d) => sum + d.cap, 0);
+            const totalInt = lastCalculationData.reduce((sum, d) => sum + d.inte, 0);
+            const totalAbonos = abonos.reduce((sum, a) => sum + a.amount, 0);
+            const totalFinal = Math.max(0, (totalCap + totalInt) - totalAbonos);
+
+            doc.setTextColor(50, 50, 50);
+            doc.setFontSize(9);
+            doc.text(`Capital total: ${format(totalCap)}`, margin + 5, yPosition);
+            yPosition += 5;
+            doc.text(`Intereses totales: ${format(totalInt)}`, margin + 5, yPosition);
+            yPosition += 5;
+            doc.text(`Total abonos: ${format(totalAbonos)}`, margin + 5, yPosition);
+            yPosition += 8;
+
+            doc.setTextColor(...accentColor);
+            doc.setFontSize(12);
+            doc.text(`TOTAL A LIQUIDAR: ${format(totalFinal)}`, margin + 5, yPosition);
+            yPosition += 4;
+            doc.setFontSize(9);
+            doc.text(`${(totalFinal / utmHoy).toFixed(2)} UTM (valor hoy)`, margin + 5, yPosition);
+            yPosition += 10;
+
+            // EXPLICACIONES
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(10);
+            doc.text('NOTAS Y ACLARACIONES', margin, yPosition);
+            yPosition += 6;
+
+            doc.setTextColor(60, 60, 60);
+            doc.setFontSize(7.5);
+            doc.setFont(undefined, 'normal');
+
+            const explanations = [
+                '• Cálculo de UTM: Se utilizan los valores de UTM publicados por mindicador.cl, correspondientes al mes de vencimiento de cada cuota.',
+                '• Tasas de interés: Se aplican las tasas corriente mensuales establecidas por la CMF/SBF de Chile para cada año.',
+                '• Recargo: Si está activado, se aplica un recargo del 50% sobre la tasa (Ley 14.908).',
+                '• Interés simple (default): Capital × (Tasa% / 100) × (Días / 30)',
+                '• Interés compuesto: Capital × [(1 + Tasa% / 100)^(meses) - 1]',
+                '• Los valores pueden variar según actualizaciones posteriores de índices o criterios judiciales.',
+                '• Este documento es una aproximación referencial y no reemplaza una liquidación oficial de tribunal competente.'
+            ];
+
+            explanations.forEach(exp => {
+                const lines = doc.splitTextToSize(exp, contentWidth - 5);
+                doc.text(lines, margin + 2, yPosition);
+                yPosition += lines.length * 3.5 + 1;
+            });
+
+            yPosition += 3;
+            doc.setTextColor(...headerColor);
+            doc.setFontSize(8);
+            doc.setFont(undefined, 'bold');
+            doc.text('DISCLAIMER OBLIGATORIO', margin, yPosition);
+            yPosition += 4;
+
+            doc.setTextColor(100, 100, 100);
+            doc.setFont(undefined, 'normal');
+            doc.setFontSize(7.5);
+            const disclaimer = doc.splitTextToSize(
+                'Este documento corresponde a una aproximación referencial de cálculo y no reemplaza una liquidación oficial emitida por tribunal competente. Los valores son informativos y pueden estar sujetos a cambios según normativas vigentes.',
+                contentWidth - 5
+            );
+            doc.text(disclaimer, margin + 2, yPosition);
+
+            // Pie de página
+            const pageCount = doc.internal.getPages().length;
+            for (let i = 1; i <= pageCount; i++) {
+                doc.setPage(i);
+                doc.setTextColor(150, 150, 150);
+                doc.setFontSize(7);
+                doc.text(`Pension UTM Pro - Página ${i} de ${pageCount}`, margin, pageHeight - 8);
+                doc.text(`Generado: ${dateNow}`, pageWidth - margin - 30, pageHeight - 8);
+            }
+
+            // Descargar
+            const filename = `Liquidacion-Pensiones-${dateNow.replace(/\//g, '-')}.pdf`;
+            doc.save(filename);
+        }
+
+        // =============================================
         //  INICIO
         // =============================================
         // Registrar Service Worker (PWA)
@@ -1021,10 +1423,9 @@
             await fetchMinimumSalary();
             hideLoadingBar();
             const restored = loadSession();
-            if (restored) {
-                updateLabels();
-            } else {
+            if (!restored) {
                 handleCalculationModeChange();
+                applyCollapsibleStates();
             }
         };
     </script>
