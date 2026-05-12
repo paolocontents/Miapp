@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Pensión UTM - Liquidación Pro</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Pensión UTM">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        body { 
+            -webkit-tap-highlight-color: transparent; 
+            scroll-behavior: smooth; 
+            background-color: #f8fafc; 
+            color: #0f172a; 
+            font-family: sans-serif;
+        }
+        .month-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .month-btn { padding: 12px 5px; border-radius: 12px; font-size: 11px; font-weight: 800; transition: all 0.2s; border: 1px solid #f1f5f9; text-transform: uppercase; color: #475569; }
+        .month-btn.active { background-color: #10b981; color: white; border-color: #10b981; }
+        .month-btn.disabled { opacity: 0.2; pointer-events: none; background-color: #f8fafc; }
+        
+        .detail-card { 
+            border: 1px solid #f1f5f9; 
+            background-color: #1e293b;
+            color: white;
+            padding: 0.75rem;
+            border-radius: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 85px;
+            cursor: pointer;
+        }
+        
+        .switch { position: relative; display: inline-block; width: 40px; height: 20px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: .4s; border-radius: 20px; }
+        .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #10b981; }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        .year-tab { padding: 8px 16px; border-radius: 12px; font-size: 12px; font-weight: 900; background: #f1f5f9; color: #64748b; white-space: nowrap; }
+        .year-tab.active { background: #10b981; color: white; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .abono-item { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            background: white; 
+            padding: 8px 12px; 
+            border-radius: 12px; 
+            border: 1px solid #e2e8f0;
+            margin-bottom: 4px;
+        }
+        .hist-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fffbeb;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 1px solid #fef3c7;
+            margin-bottom: 4px;
+        }
+
+        /* Toast notificación */
+        #saveToast {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #10b981;
+            color: white;
+            padding: 8px 20px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 900;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 200;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        #saveToast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Indicador de carga */
+        .loading-pulse { animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    </style>
+</head>
+<body>
+
+    <div id="saveToast">✓ Sesión guardada</div>
+
+    <div id="app-container" class="max-w-xl mx-auto min-h-screen flex flex-col shadow-2xl pb-20 bg-white">
+        <header class="bg-slate-900 text-white px-6 py-5 rounded-b-[2rem] shadow-lg">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-500 p-2 rounded-xl">
+                        <svg class="w-6 h-6 text-slate-900" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3L4 6v2c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V6l-8-3zM12 11h3l-4 4v-3H8l4-4v3z"/></svg>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-black uppercase text-emerald-400 leading-none">Liquidación Pro</p>
+                        <h1 class="text-lg font-black uppercase leading-tight">Cálculo de Intereses</h1>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Indicador de guardado -->
+                    <div id="saveIndicator" class="text-[8px] font-black text-emerald-400/60 text-right hidden">
+                        <div>💾 AUTO</div>
+                        <div id="saveTime" class="text-emerald-400/40"></div>
+                    </div>
+                    <!-- Botón Acceso Directo -->
+                    <button onclick="showAppModal()" class="bg-emerald-500/20 text-emerald-400 p-2.5 rounded-xl border border-emerald-500/30 active:scale-90 transition-all" title="Abrir como app">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    </button>
+                    <button onclick="showResetConfirm()" class="bg-red-500/20 text-red-400 p-2.5 rounded-xl border border-red-500/30 active:scale-90 transition-all">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    </button>
+                </div>
+            </div>
+            <!-- Barra de estado de carga -->
+            <div id="loadingBar" class="mt-3 flex items-center gap-2">
+                <div class="flex-1 bg-white/10 rounded-full h-1">
+                    <div id="loadingProgress" class="bg-emerald-400 h-1 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <span id="loadingText" class="text-[9px] font-black text-white/40 loading-pulse">Cargando datos UTM...</span>
+            </div>
+        </header>
+
+        <main class="px-4 mt-6 space-y-5">
+            <div id="mainInputs" class="bg-white p-5 rounded-3xl border border-slate-100 shadow-xl space-y-4">
+                
+                <!-- Sección Pensiones -->
+                <div class="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100/50 space-y-3">
+                    <p class="text-[10px] font-black text-emerald-700 uppercase flex items-center gap-2">
+                        <span class="w-2 h-2 bg-emerald-500 rounded-full"></span> Pensiones Mensuales
+                    </p>
+
+                    <div class="space-y-1">
+                        <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Modo Cálculo</label>
+                        <select id="calculationMode" onchange="handleCalculationModeChange(); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none focus:border-emerald-500">
+                            <option value="utm">UTM</option>
+                            <option value="clp">CLP</option>
+                            <option value="salary_percent">% Sueldo</option>
+                            <option value="minimum_salary_percent">% Sueldo Mínimo</option>
+                        </select>
+                    </div>
+
+                    <div id="utmClpInputs" class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Equiv. UTM</label>
+                            <input type="number" id="utmAmount" placeholder="0.00" step="0.01" oninput="updateFromUtm(); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none focus:border-emerald-500">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Monto Pesos ($)</label>
+                            <input type="text" id="clpAmount" placeholder="0" oninput="formatAndSync(this, 'clp'); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+
+                    <div id="salaryInputs" class="grid grid-cols-2 gap-3 hidden">
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Sueldo</label>
+                            <input type="text" id="salaryAmount" placeholder="0" oninput="formatAndSync(this); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">%</label>
+                            <input type="number" id="salaryPercent" placeholder="0" step="0.1" oninput="calculate(); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none">
+                        </div>
+                    </div>
+
+                    <div id="minimumSalaryInputs" class="grid grid-cols-2 gap-3 hidden">
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">% Sueldo Mínimo</label>
+                            <input type="number" id="minimumPercent" placeholder="0" step="0.1" oninput="calculate(); saveSession();" class="w-full p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Sueldo Mínimo</label>
+                            <input type="text" id="minimumSalaryDisplay" readonly class="w-full p-3 bg-slate-100 rounded-xl font-black text-sm border border-slate-200 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Desde</label>
+                            <button onclick="openCalendar('start')" id="startBtn" class="w-full p-3 bg-white rounded-xl font-bold text-xs border border-slate-200 text-left flex justify-between items-center active:bg-slate-100">
+                                <span id="startLabel">Seleccionar</span><span>📅</span>
+                            </button>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1 italic">Hasta</label>
+                            <button onclick="openCalendar('end')" id="endBtn" class="w-full p-3 bg-white rounded-xl font-bold text-xs border border-slate-200 text-left flex justify-between items-center active:bg-slate-100">
+                                <span id="endLabel">Seleccionar</span><span>📅</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Alerta de fechas inválidas -->
+                    <div id="dateError" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 text-[10px] font-black text-red-600 flex items-center gap-2">
+                        ⚠️ La fecha "Desde" no puede ser posterior a "Hasta"
+                    </div>
+                </div>
+
+                <!-- Sección Deuda Histórica Consolidada -->
+                <div class="p-4 bg-amber-50 rounded-2xl border border-amber-100 space-y-3">
+                    <p class="text-[10px] font-black text-amber-700 uppercase flex items-center gap-2">
+                        <span class="w-2 h-2 bg-amber-500 rounded-full"></span> Deuda Histórica Consolidada
+                    </p>
+                    <div class="space-y-1">
+                        <label class="text-[9px] font-black text-slate-500 uppercase ml-1">Monto Mensual en UTM (Cuota)</label>
+                        <input type="number" id="historicalDebtUtm" placeholder="Ej: 2.76" step="0.01" class="w-full p-3 bg-white rounded-xl font-bold text-sm border border-slate-200 outline-none focus:border-amber-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1">Años en Mora</label>
+                            <input type="number" id="historicalYears" placeholder="0" class="w-full p-3 bg-white rounded-xl font-bold text-sm border border-slate-200 outline-none">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[9px] font-black text-slate-500 uppercase ml-1">Meses en Mora</label>
+                            <input type="number" id="historicalMonths" placeholder="0" class="w-full p-3 bg-white rounded-xl font-bold text-sm border border-slate-200 outline-none">
+                        </div>
+                    </div>
+
+                    <button onclick="addHistoricalDebt()" class="w-full py-3 bg-amber-600 text-white rounded-xl font-black text-[10px] uppercase shadow-lg shadow-amber-200/50 active:scale-95 transition-all">
+                        + Agregar deuda histórica
+                    </button>
+
+                    <div id="historicalListContainer" class="space-y-1"></div>
+
+                    <div id="debtSummary" class="hidden animate-fadeIn bg-white/50 border border-amber-200 rounded-xl p-3 space-y-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[9px] font-black text-amber-800 uppercase">Resumen Arrastre</span>
+                            <span id="debtMonthCount" class="bg-amber-200 text-amber-900 text-[8px] font-black px-2 py-0.5 rounded-full">0 MESES</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-center">
+                            <div class="bg-amber-100/50 rounded-lg py-1.5">
+                                <p class="text-[7px] font-black text-amber-600 uppercase">Capital Inicial</p>
+                                <p id="debtSumUtm" class="text-[11px] font-black text-amber-900">0.00 UTM</p>
+                            </div>
+                            <div class="bg-amber-100/50 rounded-lg py-1.5">
+                                <p class="text-[7px] font-black text-amber-600 uppercase">Interés Ganado</p>
+                                <p id="debtIntUtm" class="text-[11px] font-black text-amber-900">0.00 UTM</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Abonos -->
+                <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 space-y-3">
+                    <p class="text-[10px] font-black text-blue-700 uppercase flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full"></span> Abonos Realizados
+                    </p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" id="tempAbonoClp" placeholder="Monto $" oninput="this.value = this.value.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')" class="p-3 bg-white rounded-xl font-black text-sm border border-slate-200 outline-none focus:border-blue-500">
+                        <input type="month" id="tempAbonoDate" class="p-3 bg-white rounded-xl font-black text-[10px] border border-slate-200 outline-none">
+                    </div>
+                    <button onclick="addAbono()" class="w-full bg-blue-600 text-white py-3 rounded-xl flex items-center justify-center font-black text-[10px] uppercase shadow-lg active:scale-95 transition-all">
+                        Registrar Abono
+                    </button>
+                    <div id="abonosListContainer" class="space-y-1 max-h-32 overflow-y-auto no-scrollbar"></div>
+                </div>
+
+                <!-- Recargo -->
+                <div class="bg-slate-900 text-white p-4 rounded-2xl space-y-3">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <p class="text-[10px] font-black uppercase text-emerald-400">Recargo 50% Ley 14.908</p>
+                            <p class="text-[8px] opacity-60">Sobre tasa de interés corriente</p>
+                        </div>
+                        <label class="switch"><input type="checkbox" id="recargoLey" onchange="calculate(); saveSession();"><span class="slider"></span></label>
+                    </div>
+                    <div class="flex justify-between items-center border-t border-white/10 pt-3">
+                        <div>
+                            <p class="text-[10px] font-black uppercase text-blue-400">Interés Compuesto Mensual</p>
+                            <p class="text-[8px] opacity-60">Capitalización mes a mes (más preciso para mora extendida)</p>
+                        </div>
+                        <label class="switch"><input type="checkbox" id="interesCompuesto" onchange="calculate(); saveSession();"><span class="slider"></span></label>
+                    </div>
+                    <div class="flex justify-between items-center border-t border-white/10 pt-3">
+                        <div>
+                            <p class="text-[10px] font-black uppercase text-slate-400">Día de Vencimiento</p>
+                            <p class="text-[8px] opacity-60">Día del mes en que vence cada cuota</p>
+                        </div>
+                        <input type="number" id="diaVencimiento" value="5" min="1" max="28" onchange="calculate(); saveSession();" class="w-14 p-2 bg-slate-700 text-white text-center rounded-xl font-black text-sm border border-slate-600 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resultados -->
+            <div id="resultsCard" class="hidden space-y-4 animate-fadeIn">
+                <div class="bg-slate-900 rounded-[2.5rem] p-7 text-white shadow-2xl relative overflow-hidden">
+                    <div class="text-center relative">
+                        <p class="text-emerald-400 text-[8px] font-black uppercase tracking-widest mb-1">Total Liquidación Estimada</p>
+                        <h2 id="totalGrand" class="text-4xl font-black mb-1">$0</h2>
+                        <p id="totalGrandUtm" class="text-xs font-black text-emerald-400 opacity-80">0.00 UTM</p>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4 mt-8 pt-6 border-t border-white/10">
+                        <div>
+                            <p class="text-white/40 text-[8px] font-black uppercase mb-1">Capital Total</p>
+                            <p id="totalCap" class="text-sm font-black">$0</p>
+                            <p id="totalCapUtm" class="text-[10px] font-bold text-emerald-500/80">0.00 UTM</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-white/40 text-[8px] font-black uppercase mb-1">Intereses Totales</p>
+                            <p id="totalInt" class="text-sm font-black text-emerald-400">$0</p>
+                            <p id="totalIntUtm" class="text-[10px] font-bold text-emerald-500/80">0.00 UTM</p>
+                        </div>
+                    </div>
+                    <div id="abonoResultRow" class="mt-4 pt-4 border-t border-white/5 flex justify-between items-center hidden">
+                        <p class="text-white/40 text-[8px] font-black uppercase">Total Abonos</p>
+                        <p id="totalAbonoDisplay" class="text-xs font-bold text-blue-400">-$0</p>
+                    </div>
+                </div>
+
+                <div id="yearTabs" class="flex gap-2 overflow-x-auto pb-2 no-scrollbar"></div>
+                <div id="detailsList" class="grid grid-cols-2 gap-3"></div>
+            </div>
+        </main>
+
+        <!-- Modales -->
+        <div id="calendarModal" class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+            <div class="bg-white w-full max-w-sm rounded-[2.5rem] p-8">
+                <div class="flex items-center justify-between bg-slate-50 p-4 rounded-2xl mb-6">
+                    <button onclick="changeYear(-1)" class="font-black text-slate-800 px-4">❮</button>
+                    <span id="calendarYear" class="font-black text-xl text-slate-900"></span>
+                    <button onclick="changeYear(1)" class="font-black text-slate-800 px-4">❯</button>
+                </div>
+                <div id="calendarMonths" class="month-grid"></div>
+                <button onclick="closeCalendar()" class="w-full mt-6 py-3 bg-slate-100 rounded-xl font-black text-xs uppercase">Cerrar</button>
+            </div>
+        </div>
+
+        <div id="detailModal" class="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-md hidden items-center justify-center p-4">
+            <div class="bg-white w-full max-w-sm rounded-[2.5rem] overflow-hidden">
+                <div class="bg-slate-900 p-6 text-white text-center">
+                    <p id="modalPeriodo" class="text-[10px] font-black uppercase text-emerald-400 mb-1"></p>
+                    <h3 class="text-xl font-black">Detalle de Mora</h3>
+                </div>
+                <div id="modalContent" class="p-8 space-y-3 text-sm"></div>
+                <div class="p-6 pt-0"><button onclick="closeDetailModal()" class="w-full py-3 bg-slate-900 text-white rounded-xl font-black uppercase text-xs">Cerrar</button></div>
+            </div>
+        </div>
+
+        <div id="confirmResetModal" class="fixed inset-0 z-[110] bg-slate-900/80 backdrop-blur-md hidden items-center justify-center p-6">
+            <div class="bg-white w-full max-w-xs rounded-3xl p-6 text-center">
+                <div class="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">⚠️</div>
+                <h3 class="text-lg font-black text-slate-900 mb-2">¿Limpiar todo?</h3>
+                <p class="text-sm text-slate-500 mb-6">Se borrarán todos los montos, fechas y abonos ingresados.</p>
+                <div class="flex gap-3">
+                    <button onclick="hideResetConfirm()" class="flex-1 py-3 bg-slate-100 rounded-xl font-bold text-slate-600 uppercase text-xs">Cancelar</button>
+                    <button onclick="resetAll()" class="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold uppercase text-xs">Sí, limpiar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Acceso Directo / Modo App -->
+        <div id="appModal" class="fixed inset-0 z-[120] bg-slate-900/80 backdrop-blur-md hidden items-center justify-center p-4">
+            <div class="bg-white w-full max-w-sm rounded-[2.5rem] overflow-hidden">
+                <div class="bg-slate-900 p-6 text-white text-center">
+                    <div class="text-3xl mb-2">🖥️</div>
+                    <h3 class="text-lg font-black">Abrir como App</h3>
+                    <p class="text-[10px] text-white/50 mt-1">Sin barras del navegador</p>
+                </div>
+                <div class="p-6 space-y-4">
+
+                    <!-- Paso 1 -->
+                    <div class="bg-slate-50 rounded-2xl p-4 space-y-2">
+                        <p class="text-[10px] font-black text-slate-500 uppercase">Paso 1 — Guardar la ruta del archivo</p>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3">
+                            <p class="text-[10px] text-slate-600 font-bold">Anota dónde está guardado este archivo HTML, por ejemplo:</p>
+                            <code class="text-[10px] text-emerald-700 font-black block mt-1 break-all">C:\Users\TuNombre\Desktop\PensionUTM-Pro.html</code>
+                        </div>
+                    </div>
+
+                    <!-- Paso 2 -->
+                    <div class="bg-slate-50 rounded-2xl p-4 space-y-2">
+                        <p class="text-[10px] font-black text-slate-500 uppercase">Paso 2 — Crear acceso directo</p>
+                        <ol class="space-y-2 text-[11px] text-slate-600 font-bold list-decimal list-inside">
+                            <li>Clic derecho en el escritorio → <span class="text-slate-900">Nuevo → Acceso directo</span></li>
+                            <li>En "Ubicación del elemento" pega esto:</li>
+                        </ol>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1">
+                            <p class="text-[9px] font-black text-emerald-700 uppercase">Chrome (recomendado)</p>
+                            <code class="text-[9px] text-slate-700 font-black block break-all">"C:\Program Files\Google\Chrome\Application\chrome.exe" --app="file:///C:/ruta/a/PensionUTM-Pro.html"</code>
+                        </div>
+                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-1">
+                            <p class="text-[9px] font-black text-blue-700 uppercase">Edge (alternativa)</p>
+                            <code class="text-[9px] text-slate-700 font-black block break-all">"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app="file:///C:/ruta/a/PensionUTM-Pro.html"</code>
+                        </div>
+                        <p class="text-[9px] text-slate-500 font-bold">⚠️ Reemplaza <span class="text-red-600">C:/ruta/a/</span> con la ruta real de tu archivo</p>
+                    </div>
+
+                    <!-- Paso 3 -->
+                    <div class="bg-slate-50 rounded-2xl p-4 space-y-2">
+                        <p class="text-[10px] font-black text-slate-500 uppercase">Paso 3 — Nombre e ícono</p>
+                        <p class="text-[11px] text-slate-600 font-bold">Ponle nombre <span class="text-slate-900">"Pensión UTM Pro"</span> y haz clic en Finalizar. ¡Listo!</p>
+                    </div>
+
+                    <button onclick="hideAppModal()" class="w-full py-3 bg-slate-900 text-white rounded-xl font-black uppercase text-xs">Entendido</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tasas de interés corriente mensual por año (fuente: CMF/SBF Chile)
+        const TASAS_MENSUALES = {
+            2010: 0.20, 2011: 0.22, 2012: 0.22, 2013: 0.23,
+            2014: 0.23, 2015: 0.18, 2016: 0.19, 2017: 0.20,
+            2018: 0.23, 2019: 0.24, 2020: 0.18, 2021: 0.21,
+            2022: 0.34, 2023: 0.57, 2024: 0.62, 2025: 0.49, 2026: 0.35 
+        };
+
+        // Obtiene la tasa mensual del año dado; si no existe, usa la tasa del año más cercano disponible
+        function getTasaMensual(year) {
+            if (TASAS_MENSUALES[year] !== undefined) return TASAS_MENSUALES[year];
+            const years = Object.keys(TASAS_MENSUALES).map(Number).sort((a,b) => a-b);
+            // Tomar la tasa del año anterior más cercano disponible
+            const prev = years.filter(y => y <= year);
+            if (prev.length > 0) return TASAS_MENSUALES[prev[prev.length - 1]];
+            return TASAS_MENSUALES[years[0]]; // fallback al primer año disponible
+        }
+
+        // Calcula meses de mora entre dos fechas (más preciso que días/30)
+        function calcularMesesMora(fechaVenc, hoy) {
+            if (hoy <= fechaVenc) return 0;
+            const diffMs = hoy - fechaVenc;
+            const dias = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+            return dias; // retornamos días para uso en cálculo
+        }
+
+        // Interés simple proporcional al tiempo (método correcto en Chile para pensiones)
+        // I = Capital × (Tasa% / 100) × (Días / 30)
+        // Para períodos largos (> 12 meses), se capitaliza anualmente para mayor precisión
+        function calcularInteres(capital, tasaMensual, diasMora, capitalizarAnual = false) {
+            if (diasMora <= 0 || capital <= 0) return 0;
+            if (!capitalizarAnual) {
+                // Interés simple proporcional (método estándar JUNAEB/SBF)
+                return capital * (tasaMensual / 100) * (diasMora / 30);
+            } else {
+                // Interés compuesto mensual (más correcto para mora extendida)
+                const meses = diasMora / 30;
+                return capital * (Math.pow(1 + tasaMensual / 100, meses) - 1);
+            }
+        }
+
+        const CURRENT_YEAR = new Date().getFullYear();
+        const monthsNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+        
+        let utmData = [];
+        let startIndex = -1, endIndex = -1;
+        let selectedYear = CURRENT_YEAR;
+        let calendarMode = 'start'; 
+        let lastCalculationData = [];
+        let activeTabYear = null;
+        let saveTimeout = null;
+        
+        let historicalDebts = [];
+        let abonos = [];
+        let SUELDO_MINIMO = 510636;
+
+        // =============================================
+        //  PERSISTENCIA CON localStorage
+        // =============================================
+        const SESSION_KEY = 'pension_utm_session_v2';
+
+        function saveSession() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                try {
+                    const session = {
+                        calculationMode: document.getElementById('calculationMode').value,
+                        utmAmount: document.getElementById('utmAmount').value,
+                        clpAmount: document.getElementById('clpAmount').value,
+                        salaryAmount: document.getElementById('salaryAmount').value,
+                        salaryPercent: document.getElementById('salaryPercent').value,
+                        minimumPercent: document.getElementById('minimumPercent').value,
+                        recargoLey: document.getElementById('recargoLey').checked,
+                        interesCompuesto: document.getElementById('interesCompuesto')?.checked || false,
+                        diaVencimiento: document.getElementById('diaVencimiento')?.value || '5',
+                        startIndex,
+                        endIndex,
+                        historicalDebts,
+                        abonos,
+                        savedAt: new Date().toISOString()
+                    };
+                    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+                    showSaveToast();
+                    updateSaveIndicator(session.savedAt);
+                } catch(e) { console.warn('No se pudo guardar sesión', e); }
+            }, 600);
+        }
+
+        function loadSession() {
+            try {
+                const raw = localStorage.getItem(SESSION_KEY);
+                if (!raw) return false;
+                const s = JSON.parse(raw);
+
+                document.getElementById('calculationMode').value = s.calculationMode || 'utm';
+                document.getElementById('utmAmount').value = s.utmAmount || '';
+                document.getElementById('clpAmount').value = s.clpAmount || '';
+                document.getElementById('salaryAmount').value = s.salaryAmount || '';
+                document.getElementById('salaryPercent').value = s.salaryPercent || '';
+                document.getElementById('minimumPercent').value = s.minimumPercent || '';
+                document.getElementById('recargoLey').checked = s.recargoLey || false;
+                if (document.getElementById('interesCompuesto')) document.getElementById('interesCompuesto').checked = s.interesCompuesto || false;
+                if (document.getElementById('diaVencimiento')) document.getElementById('diaVencimiento').value = s.diaVencimiento || '5';
+                
+                startIndex = s.startIndex ?? -1;
+                endIndex = s.endIndex ?? -1;
+                historicalDebts = s.historicalDebts || [];
+                abonos = s.abonos || [];
+
+                renderHistoricalList();
+                renderAbonosList();
+                handleCalculationModeChange();
+                updateSaveIndicator(s.savedAt);
+
+                if (s.savedAt) {
+                    document.getElementById('saveIndicator').classList.remove('hidden');
+                }
+                return true;
+            } catch(e) {
+                console.warn('No se pudo cargar sesión', e);
+                return false;
+            }
+        }
+
+        function showSaveToast() {
+            const toast = document.getElementById('saveToast');
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        function updateSaveIndicator(isoDate) {
+            if (!isoDate) return;
+            const d = new Date(isoDate);
+            const timeStr = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+            document.getElementById('saveTime').innerText = timeStr;
+            document.getElementById('saveIndicator').classList.remove('hidden');
+        }
+
+        // Modal acceso directo
+        function showAppModal() { document.getElementById('appModal').classList.replace('hidden', 'flex'); }
+        function hideAppModal() { document.getElementById('appModal').classList.replace('flex', 'hidden'); }
+
+        // =============================================
+        //  FUNCIONES DE FORMATO
+        // =============================================
+        function format(n) { return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n); }
+        function formatPlain(n) { return new Intl.NumberFormat('es-CL').format(Math.round(n)); }
+
+        // =============================================
+        //  CARGA DE DATOS EXTERNOS
+        // =============================================
+        async function fetchUTM() {
+            setLoadingProgress(10, 'Cargando datos UTM...');
+            try {
+                const years = Array.from({length: CURRENT_YEAR - 2009}, (_, i) => 2010 + i);
+                const total = years.length;
+                let done = 0;
+                const results = await Promise.all(years.map(y => 
+                    fetch(`https://mindicador.cl/api/utm/${y}`)
+                        .then(r => r.json())
+                        .then(data => { done++; setLoadingProgress(10 + Math.floor((done/total)*80), `Cargando UTM ${y}...`); return data; })
+                ));
+                let fetched = [];
+                results.forEach(data => {
+                    if (data.serie) {
+                        data.serie.forEach(item => {
+                            const d = new Date(item.fecha);
+                            fetched.push({ 
+                                m: monthsNames[d.getUTCMonth()], 
+                                y: d.getUTCFullYear(), 
+                                v: item.valor, 
+                                sortKey: d.getTime(), 
+                                monthIdx: d.getUTCMonth() 
+                            });
+                        });
+                    }
+                });
+                utmData = fetched.sort((a, b) => a.sortKey - b.sortKey);
+                setLoadingProgress(90, 'Cargando sueldo mínimo...');
+            } catch (e) { 
+                console.error("Error cargando UTM", e);
+                setLoadingProgress(90, 'Error parcial, continuando...');
+            }
+        }
+
+        async function fetchMinimumSalary() {
+            try {
+                const response = await fetch('https://mindicador.cl/api');
+                const data = await response.json();
+                // FIX: Leer el valor real de la API
+                if (data && data.sueldo_minimo && data.sueldo_minimo.valor) {
+                    SUELDO_MINIMO = data.sueldo_minimo.valor;
+                } else if (data && data.sueldo_minimo_trabajadores_mayores && data.sueldo_minimo_trabajadores_mayores.valor) {
+                    SUELDO_MINIMO = data.sueldo_minimo_trabajadores_mayores.valor;
+                }
+                // Si la API no trae el dato esperado, se mantiene el fallback
+            } catch(e) { 
+                SUELDO_MINIMO = 510636; 
+            }
+            document.getElementById('minimumSalaryDisplay').value = formatPlain(SUELDO_MINIMO);
+        }
+
+        function setLoadingProgress(pct, text) {
+            document.getElementById('loadingProgress').style.width = pct + '%';
+            document.getElementById('loadingText').innerText = text;
+        }
+
+        function hideLoadingBar() {
+            const bar = document.getElementById('loadingBar');
+            setLoadingProgress(100, '✓ Datos cargados');
+            document.getElementById('loadingText').classList.remove('loading-pulse');
+            setTimeout(() => { bar.style.opacity = '0'; bar.style.transition = 'opacity 0.5s'; setTimeout(() => bar.style.display = 'none', 500); }, 1000);
+        }
+
+        // =============================================
+        //  LÓGICA DE INTERFAZ
+        // =============================================
+        function handleCalculationModeChange() {
+            const mode = document.getElementById('calculationMode').value;
+            document.getElementById('utmClpInputs').classList.add('hidden');
+            document.getElementById('salaryInputs').classList.add('hidden');
+            document.getElementById('minimumSalaryInputs').classList.add('hidden');
+
+            if (mode === 'utm' || mode === 'clp') {
+                document.getElementById('utmClpInputs').classList.remove('hidden');
+                document.getElementById('utmAmount').parentElement.classList.toggle('hidden', mode === 'clp');
+                document.getElementById('clpAmount').parentElement.classList.toggle('hidden', mode === 'utm');
+            } else if (mode === 'salary_percent') {
+                document.getElementById('salaryInputs').classList.remove('hidden');
+            } else if (mode === 'minimum_salary_percent') {
+                document.getElementById('minimumSalaryInputs').classList.remove('hidden');
+            }
+            calculate();
+        }
+
+        // =============================================
+        //  DEUDA HISTÓRICA
+        // =============================================
+        function addHistoricalDebt() {
+            const years = parseInt(document.getElementById('historicalYears').value) || 0;
+            const months = parseInt(document.getElementById('historicalMonths').value) || 0;
+            const utm = parseFloat(document.getElementById('historicalDebtUtm').value) || 0;
+            const totalMonths = (years * 12) + months;
+            if (totalMonths <= 0 || utm <= 0) return;
+            historicalDebts.push({ years, months, totalMonths, utm });
+            renderHistoricalList();
+            document.getElementById('historicalYears').value = '';
+            document.getElementById('historicalMonths').value = '';
+            document.getElementById('historicalDebtUtm').value = '';
+            calculate();
+            saveSession();
+        }
+
+        function removeHistorical(index) {
+            historicalDebts.splice(index, 1);
+            renderHistoricalList();
+            calculate();
+            saveSession();
+        }
+
+        function renderHistoricalList() {
+            const container = document.getElementById('historicalListContainer');
+            container.innerHTML = '';
+            historicalDebts.forEach((d, i) => {
+                const div = document.createElement('div');
+                div.className = 'hist-item animate-fadeIn';
+                div.innerHTML = `
+                    <div class="text-[10px] font-black text-amber-800">
+                        ${d.totalMonths} MESES x ${d.utm} UTM
+                    </div>
+                    <button onclick="removeHistorical(${i})" class="text-red-500 font-bold px-2">×</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // =============================================
+        //  ABONOS
+        // =============================================
+        function addAbono() {
+            const amount = parseInt(document.getElementById('tempAbonoClp').value.replace(/\./g, '')) || 0;
+            const date = document.getElementById('tempAbonoDate').value;
+            if (amount <= 0 || !date) return;
+            abonos.push({ amount, date });
+            document.getElementById('tempAbonoClp').value = '';
+            document.getElementById('tempAbonoDate').value = '';
+            renderAbonosList();
+            calculate();
+            saveSession();
+        }
+
+        function removeAbono(index) {
+            abonos.splice(index, 1);
+            renderAbonosList();
+            calculate();
+            saveSession();
+        }
+
+        function renderAbonosList() {
+            const container = document.getElementById('abonosListContainer');
+            container.innerHTML = '';
+            abonos.forEach((a, i) => {
+                const div = document.createElement('div');
+                div.className = 'abono-item animate-fadeIn';
+                div.innerHTML = `
+                    <div class="text-[10px] font-black text-slate-700">
+                        ${format(a.amount)} <span class="ml-2 text-slate-400 font-bold">${a.date}</span>
+                    </div>
+                    <button onclick="removeAbono(${i})" class="text-red-500 font-bold px-2">×</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // =============================================
+        //  RESET
+        // =============================================
+        function showResetConfirm() { document.getElementById('confirmResetModal').classList.remove('hidden'); }
+        function hideResetConfirm() { document.getElementById('confirmResetModal').classList.add('hidden'); }
+
+        function resetAll() {
+            document.querySelectorAll('input').forEach(i => { if (!i.readOnly) i.value = ''; });
+            document.getElementById('calculationMode').value = 'utm';
+            startIndex = -1; endIndex = -1;
+            abonos = [];
+            historicalDebts = [];
+            renderAbonosList();
+            renderHistoricalList();
+            updateLabels();
+            document.getElementById('resultsCard').classList.add('hidden');
+            document.getElementById('debtSummary').classList.add('hidden');
+            document.getElementById('recargoLey').checked = false;
+            handleCalculationModeChange();
+            localStorage.removeItem(SESSION_KEY);
+            document.getElementById('saveIndicator').classList.add('hidden');
+            hideResetConfirm();
+        }
+
+        // =============================================
+        //  FORMATO Y SINCRONIZACIÓN
+        // =============================================
+        function formatAndSync(input, type) {
+            let raw = input.value.replace(/\D/g, "");
+            input.value = raw === "" ? "" : formatPlain(raw);
+            if (type === 'clp') updateFromClp();
+            else calculate();
+        }
+
+        function updateFromClp() {
+            const clp = parseInt(document.getElementById('clpAmount').value.replace(/\./g, "")) || 0;
+            const utmHoy = utmData[utmData.length-1]?.v || 1;
+            document.getElementById('utmAmount').value = (clp / utmHoy).toFixed(2);
+            calculate();
+        }
+
+        function updateFromUtm() {
+            const utm = parseFloat(document.getElementById('utmAmount').value) || 0;
+            const utmHoy = utmData[utmData.length-1]?.v || 1;
+            document.getElementById('clpAmount').value = formatPlain(utm * utmHoy);
+            calculate();
+        }
+
+        // =============================================
+        //  CÁLCULO
+        // =============================================
+        function getMonthlyValues() {
+            const utmActual = utmData[utmData.length - 1]?.v || 1;
+            const mode = document.getElementById('calculationMode').value;
+            let cuotaMensualCLP = 0, cuotaMensualUTM = 0;
+
+            if (mode === 'utm') {
+                cuotaMensualUTM = parseFloat(document.getElementById('utmAmount').value) || 0;
+                cuotaMensualCLP = cuotaMensualUTM * utmActual;
+            } else if (mode === 'clp') {
+                cuotaMensualCLP = parseInt(document.getElementById('clpAmount').value.replace(/\./g, '')) || 0;
+                cuotaMensualUTM = cuotaMensualCLP / utmActual;
+            } else if (mode === 'salary_percent') {
+                const sueldo = parseInt(document.getElementById('salaryAmount').value.replace(/\./g, '')) || 0;
+                const porcentaje = parseFloat(document.getElementById('salaryPercent').value) || 0;
+                cuotaMensualCLP = sueldo * (porcentaje / 100);
+                cuotaMensualUTM = cuotaMensualCLP / utmActual;
+            } else if (mode === 'minimum_salary_percent') {
+                const porcentaje = parseFloat(document.getElementById('minimumPercent').value) || 0;
+                cuotaMensualCLP = SUELDO_MINIMO * (porcentaje / 100);
+                cuotaMensualUTM = cuotaMensualCLP / utmActual;
+            }
+            return { cuotaMensualCLP, cuotaMensualUTM }; 
+        }
+
+        function validateDates() {
+            const errorEl = document.getElementById('dateError');
+            if (startIndex !== -1 && endIndex !== -1 && startIndex > endIndex) {
+                errorEl.classList.remove('hidden');
+                return false;
+            }
+            errorEl.classList.add('hidden');
+            return true;
+        }
+
+        function calculatePensiones(aplicarRecargo, hoy, usarCompuesto) {
+            let capital = 0, intereses = 0, detalles = [];
+            const { cuotaMensualUTM } = getMonthlyValues();
+            const diaVenc = parseInt(document.getElementById('diaVencimiento')?.value) || 5;
+            if (startIndex !== -1 && endIndex !== -1 && cuotaMensualUTM > 0) {
+                const start = Math.min(startIndex, endIndex);
+                const end = Math.max(startIndex, endIndex);
+                utmData.slice(start, end + 1).forEach((item, idx) => {
+                    const montoPesosMes = cuotaMensualUTM * item.v;
+                    // Usamos la función helper que busca la tasa correcta incluso para años sin dato
+                    const tasaMensual = getTasaMensual(item.y);
+                    const tasaFinal = aplicarRecargo ? tasaMensual * 1.5 : tasaMensual;
+                    // Fecha de vencimiento configurable (default día 5 del mes siguiente)
+                    const mesVenc = item.monthIdx + 1 > 11 ? 0 : item.monthIdx + 1;
+                    const anioVenc = item.monthIdx + 1 > 11 ? item.y + 1 : item.y;
+                    const fechaVenc = new Date(anioVenc, mesVenc, diaVenc);
+                    const diasMora = Math.max(0, Math.floor((hoy - fechaVenc) / (1000 * 60 * 60 * 24)));
+                    const interesMes = calcularInteres(montoPesosMes, tasaFinal, diasMora, usarCompuesto);
+                    capital += montoPesosMes; 
+                    intereses += interesMes;
+                    detalles.push({
+                        id: 'p' + idx, periodo: `${item.m} ${item.y}`, utmVal: item.v,
+                        cap: montoPesosMes, tasa: tasaFinal, mora: diasMora, inte: interesMes, sub: montoPesosMes + interesMes, year: item.y, isDebt: false
+                    });
+                });
+            }
+            return { capital, intereses, detalles };
+        }
+
+        function calculateHistoricalDebt(aplicarRecargo, hoy, usarCompuesto) {
+            let capitalPesosTotal = 0, interesesPesosTotal = 0, totalMonthsAll = 0, totalCapUtmAll = 0, detalles = [];
+            if (historicalDebts.length === 0 || startIndex === -1) {
+                document.getElementById('debtSummary').classList.add('hidden');
+                return { capital: 0, intereses: 0, detalles: [] };
+            }
+            const diaVenc = parseInt(document.getElementById('diaVencimiento')?.value) || 5;
+            historicalDebts.forEach((debt, hIdx) => {
+                totalMonthsAll += debt.totalMonths;
+                totalCapUtmAll += debt.utm * debt.totalMonths;
+                for (let i = 0; i < debt.totalMonths; i++) {
+                    // La deuda histórica está ANTES de startIndex. Retrocedemos i meses desde startIndex.
+                    const dataIndex = startIndex - 1 - i; // -1 para no solapar con el período de pensiones
+                    if (dataIndex >= 0 && dataIndex < utmData.length) {
+                        const item = utmData[dataIndex];
+                        // Convertimos UTM de la deuda al valor del mes en que vence (no al UTM actual)
+                        const capitalPesosMes = debt.utm * item.v;
+                        const tasaMensual = getTasaMensual(item.y);
+                        const tasaFinal = aplicarRecargo ? tasaMensual * 1.5 : tasaMensual;
+                        // Fecha de vencimiento: mismo criterio que pensiones corrientes
+                        const mesVenc = item.monthIdx + 1 > 11 ? 0 : item.monthIdx + 1;
+                        const anioVenc = item.monthIdx + 1 > 11 ? item.y + 1 : item.y;
+                        const fechaVenc = new Date(anioVenc, mesVenc, diaVenc);
+                        const diasMora = Math.max(0, Math.floor((hoy - fechaVenc) / (1000 * 60 * 60 * 24)));
+                        const interesPesosMes = calcularInteres(capitalPesosMes, tasaFinal, diasMora, usarCompuesto);
+                        capitalPesosTotal += capitalPesosMes;
+                        interesesPesosTotal += interesPesosMes;
+                        detalles.push({
+                            id: `h${hIdx}-${i}`, periodo: `HIST ${item.m} ${item.y}`, utmVal: item.v,
+                            cap: capitalPesosMes, tasa: tasaFinal, mora: diasMora, inte: interesPesosMes, sub: capitalPesosMes + interesPesosMes, year: item.y, isDebt: true
+                        });
+                    }
+                }
+            });
+            const utmHoy = utmData[utmData.length-1]?.v || 1;
+            document.getElementById('debtSummary').classList.remove('hidden');
+            document.getElementById('debtMonthCount').innerText = `${totalMonthsAll} MESES`;
+            document.getElementById('debtSumUtm').innerText = `${totalCapUtmAll.toFixed(2)} UTM`;
+            document.getElementById('debtIntUtm').innerText = `${(interesesPesosTotal / utmHoy).toFixed(2)} UTM`;
+            return { capital: capitalPesosTotal, intereses: interesesPesosTotal, detalles };
+        }
+
+        function calculate() {
+            if (!validateDates()) return;
+            const hoy = new Date();
+            const aplicarRecargo = document.getElementById('recargoLey').checked;
+            const usarCompuesto = document.getElementById('interesCompuesto')?.checked || false;
+            const utmHoy = utmData[utmData.length-1]?.v || 1;
+            const totalAbonosSum = abonos.reduce((sum, a) => sum + a.amount, 0);
+            const resPensiones = calculatePensiones(aplicarRecargo, hoy, usarCompuesto);
+            const resHistorical = calculateHistoricalDebt(aplicarRecargo, hoy, usarCompuesto);
+            const totalCap = resPensiones.capital + resHistorical.capital;
+            const totalInt = resPensiones.intereses + resHistorical.intereses;
+            lastCalculationData = [...resPensiones.detalles, ...resHistorical.detalles];
+
+            if (lastCalculationData.length > 0) {
+                const totalFinal = Math.max(0, (totalCap + totalInt) - totalAbonosSum);
+                document.getElementById('totalGrand').innerText = format(totalFinal);
+                document.getElementById('totalCap').innerText = format(totalCap);
+                document.getElementById('totalInt').innerText = format(totalInt);
+                document.getElementById('totalGrandUtm').innerText = `${(totalFinal / utmHoy).toFixed(2)} UTM`;
+                document.getElementById('totalCapUtm').innerText = `${(totalCap / utmHoy).toFixed(2)} UTM`;
+                document.getElementById('totalIntUtm').innerText = `${(totalInt / utmHoy).toFixed(2)} UTM`;
+                const abonoRow = document.getElementById('abonoResultRow');
+                if (totalAbonosSum > 0) {
+                    abonoRow.classList.remove('hidden');
+                    document.getElementById('totalAbonoDisplay').innerText = `-${format(totalAbonosSum)}`;
+                } else {
+                    abonoRow.classList.add('hidden');
+                }
+                document.getElementById('resultsCard').classList.remove('hidden');
+                renderYearTabs();
+            } else {
+                document.getElementById('resultsCard').classList.add('hidden');
+            }
+        }
+
+        function renderYearTabs() {
+            const container = document.getElementById('yearTabs'); container.innerHTML = '';
+            const years = [...new Set(lastCalculationData.map(d => d.year))].sort((a,b) => a-b);
+            if (!activeTabYear || !years.includes(activeTabYear)) activeTabYear = years[0];
+            years.forEach(y => {
+                const btn = document.createElement('button');
+                btn.className = `year-tab ${activeTabYear === y ? 'active' : ''}`;
+                btn.innerText = y; btn.onclick = () => { activeTabYear = y; renderYearTabs(); };
+                container.appendChild(btn);
+            });
+            renderDetailsList();
+        }
+
+        function renderDetailsList() {
+            const list = document.getElementById('detailsList'); list.innerHTML = '';
+            lastCalculationData.filter(d => d.year === activeTabYear).forEach(d => {
+                const card = document.createElement('div');
+                card.className = "detail-card" + (d.isDebt ? " border-amber-400 bg-amber-600 shadow-lg shadow-amber-200/20" : "");
+                card.onclick = () => openDetailModal(d.id);
+                card.innerHTML = `<p class="text-[9px] font-black uppercase mb-1">${d.periodo}</p><p class="text-sm font-black">${format(d.sub)}</p><p class="text-[8px] font-bold opacity-60 uppercase">Int: ${format(d.inte)}</p>`;
+                list.appendChild(card);
+            });
+        }
+
+        function openDetailModal(id) {
+            const d = lastCalculationData.find(x => x.id === id);
+            const utmHoy = utmData[utmData.length-1]?.v || 1;
+            document.getElementById('modalPeriodo').innerText = d.periodo;
+            document.getElementById('modalContent').innerHTML = `
+                <div class="flex justify-between border-b pb-2"><span>Valor UTM Aplicada</span><span class="font-bold">${format(d.utmVal)}</span></div>
+                <div class="flex justify-between border-b pb-2"><span>Capital Base</span><div class="text-right"><span class="font-bold block">${format(d.cap)}</span><span class="text-[9px] opacity-50">${(d.cap/utmHoy).toFixed(2)} UTM (Hoy)</span></div></div>
+                <div class="flex justify-between border-b pb-2 text-emerald-600"><span>Tasa Aplicada</span><span class="font-bold">${d.tasa.toFixed(2)}% mensual${document.getElementById('interesCompuesto')?.checked ? ' (compuesto)' : ' (simple)'}</span></div>
+                <div class="flex justify-between border-b pb-2"><span>Días de Mora</span><span class="font-bold">${d.mora} días (${(d.mora/30).toFixed(1)} meses)</span></div>
+                <div class="flex justify-between pt-2 text-lg font-black"><span>Subtotal</span><div class="text-right"><span>${format(d.sub)}</span><p class="text-[10px] text-emerald-600">${(d.sub/utmHoy).toFixed(2)} UTM (Hoy)</p></div></div>
+            `;
+            document.getElementById('detailModal').classList.replace('hidden', 'flex');
+        }
+
+        function closeDetailModal() { document.getElementById('detailModal').classList.replace('flex', 'hidden'); }
+        
+        function openCalendar(m) { 
+            calendarMode = m; 
+            let currentIdx = m === 'start' ? startIndex : endIndex;
+            selectedYear = currentIdx !== -1 ? utmData[currentIdx].y : CURRENT_YEAR;
+            renderCalendar(); 
+            document.getElementById('calendarModal').classList.replace('hidden', 'flex'); 
+        }
+
+        function closeCalendar() { document.getElementById('calendarModal').classList.replace('flex', 'hidden'); }
+        function changeYear(v) { selectedYear += v; renderCalendar(); }
+
+        function renderCalendar() {
+            document.getElementById('calendarYear').innerText = selectedYear;
+            const container = document.getElementById('calendarMonths'); container.innerHTML = '';
+            monthsNames.forEach((name, i) => {
+                const idx = utmData.findIndex(d => d.y === selectedYear && d.monthIdx === i);
+                const btn = document.createElement('button');
+                let isActive = calendarMode === 'start' ? (startIndex === idx) : (endIndex === idx);
+                btn.className = `month-btn ${idx === -1 ? 'disabled' : (isActive ? 'active' : '')}`; 
+                btn.innerText = name;
+                if (idx !== -1) {
+                    btn.onclick = () => { 
+                        if (calendarMode === 'start') startIndex = idx; 
+                        else endIndex = idx;
+                        updateLabels(); 
+                        closeCalendar();
+                        saveSession();
+                    };
+                }
+                container.appendChild(btn);
+            });
+        }
+
+        function updateLabels() {
+            document.getElementById('startLabel').innerText = startIndex >= 0 ? `${utmData[startIndex].m} ${utmData[startIndex].y}` : "Seleccionar";
+            document.getElementById('endLabel').innerText = endIndex >= 0 ? `${utmData[endIndex].m} ${utmData[endIndex].y}` : "Seleccionar";
+            calculate();
+        }
+
+        // =============================================
+        //  INICIO
+        // =============================================
+        // Registrar Service Worker (PWA)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(() => console.log('SW registrado'))
+                    .catch(e => console.warn('SW error:', e));
+            });
+        }
+
+        window.onload = async () => {
+            await fetchUTM();
+            await fetchMinimumSalary();
+            hideLoadingBar();
+            const restored = loadSession();
+            if (restored) {
+                updateLabels();
+            } else {
+                handleCalculationModeChange();
+            }
+        };
+    </script>
+</body>
+</html>
